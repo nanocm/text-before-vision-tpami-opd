@@ -8,7 +8,7 @@ OUTPUT_ROOT="${OUTPUT_ROOT:-${PROJECT_ROOT}/outputs/${EXPERIMENT_NAME}}"
 TRAIN_LOG="${TRAIN_LOG:-${OUTPUT_ROOT}.resume.train.log}"
 
 echo "[$(date -Is)] waiting for local hw1 NPU devices to become idle"
-while ! npu-smi info 2>/dev/null | grep -q 'No running processes found'; do
+while [[ "$(npu-smi info 2>/dev/null | grep -Ec '^\|[[:space:]]+[0-7][[:space:]]+[01][[:space:]]+\|[[:space:]]+[0-9]+[[:space:]]+\|')" != "0" ]]; do
   sleep 60
 done
 echo "[$(date -Is)] local hw1 NPU devices are idle"

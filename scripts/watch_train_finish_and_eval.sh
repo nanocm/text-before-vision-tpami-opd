@@ -19,7 +19,7 @@ if [[ -z "${LATEST}" ]]; then echo "No FSDP checkpoint found"; exit 2; fi
 echo "[$(date -Is)] latest checkpoint ${LATEST}"
 TARGET_DIR="${MERGED}" bash "${PROJECT_ROOT}/scripts/merge_checkpoint.sh" "${LATEST}"
 echo "[$(date -Is)] waiting for ${HW2_HOST} to become idle before evaluation"
-while ! ssh -o BatchMode=yes "${HW2_HOST}" "/usr/local/bin/npu-smi info 2>/dev/null | grep -q 'No running processes found'"; do
+while [[ "$(ssh -o BatchMode=yes "${HW2_HOST}" "/usr/local/bin/npu-smi info 2>/dev/null | grep -Ec '^\\|[[:space:]]+[0-7][[:space:]]+[01][[:space:]]+\\|[[:space:]]+[0-9]+[[:space:]]+\\|'" || true)" != "0" ]]; do
   sleep 60
 done
 echo "[$(date -Is)] ${HW2_HOST} is idle"
