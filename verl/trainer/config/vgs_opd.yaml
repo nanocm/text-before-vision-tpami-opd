@@ -1,0 +1,65 @@
+defaults:
+  - ppo_trainer
+  - user
+  - _self_
+
+max_model_len: 4608
+
+actor_rollout_ref:
+  actor:
+    ppo_mini_batch_size: 8
+    policy_loss:
+      loss_mode: vgs_opd
+    fsdp_config:
+      model_dtype: bfloat16
+      dtype: bfloat16
+      param_offload: True
+      optimizer_offload: True
+    self_distillation:
+      full_logit_distillation: True
+      distillation_topk: 100
+      distillation_add_tail: True
+      is_clip: 2.0
+      # vgs_opd does not use EMA teacher / image-swap SDPO fields
+      teacher_always_on: False
+      expert_knowledge:
+        _target_: verl.workers.config.ExpertKnowledgeOpdConfig
+        student_base_path: ???
+        teacher_path: ???
+        teacher_expert_path: ???
+        delta_clip_c: 10.0
+        lambda_exk: 0.5
+        eta_mode: fixed
+        eta: 1.0
+    optim:
+      lr: 1e-5
+  rollout:
+    n: 4
+    name: vllm
+    enforce_eager: True
+    gpu_memory_utilization: 0.25
+    calculate_log_probs: True
+  ref:
+    fsdp_config:
+      model_dtype: bfloat16
+      dtype: bfloat16
+      param_offload: True
+
+algorithm:
+  adv_estimator: grpo
+  norm_adv_by_std_in_grpo: False
+  use_kl_in_reward: False
+  rollout_correction:
+    rollout_is: token
+    rollout_is_threshold: 2.0
+
+data:
+  train_batch_size: 8
+
+trainer:
+  val_before_train: False
+  device: npu
+  use_legacy_worker_impl: enable
+
+reward_model:
+  enable: False

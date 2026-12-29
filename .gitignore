@@ -1,0 +1,38 @@
+# *.pt
+*~
+# *.safetensors
+*.err
+*.out
+*.pyc
+__pycache__/
+#*
+slurm_out/
+hfized/
+quiptools/build/
+quiptools/dist
+hadaquant/csrc/build/
+hadaquant/csrc/dist/
+
+report*.nsys-rep
+report*.sqlite
+
+log*.txt
+tmp/
+*.png
+
+eval/datasets/
+test.py
+*.zip
+*.tar.gz
+*.tar
+.claude/
+.venv/
+*.log
+
+# Local training, evaluation, and runtime artifacts
+outputs/
+tensorboard_log/
+eval_results/
+.pytest_cache/
+*.train.log
+watch_finish.log

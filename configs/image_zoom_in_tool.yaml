@@ -1,0 +1,8 @@
+tools:
+  - class_name: verl.tools.image_zoom_in_tool.ImageZoomInTool
+    config:
+      type: native
+      num_workers: 8
+      rate_limit: 16
+      timeout: 30
+      enable_global_rate_limit: true
