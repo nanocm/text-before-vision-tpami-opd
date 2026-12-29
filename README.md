@@ -81,7 +81,7 @@ DRY_RUN=1 PREFLIGHT_ALLOW_MISSING_MODELS=1 bash scripts/run_text_before_vision_o
 
 兼容旧入口的 `scripts/run_expert_knowledge_opd.sh` 只是转发到本机脚本。当前已完成静态检查、5 项 CPU OPD 数学断言、processor 和数据前置检查、完整 Hydra 配置解析、vLLM rollout、OPD loss 反向和 optimizer step 验证。当前 retry 训练运行在 hw1 单机 8 卡，日志位于 `outputs/Text-Before-Vision-ExpertKnowledge-OPD-Qwen2.5-VL-7B-hw1-retry.train.log`。
 
-如果单步在 actor backward 阶段触发 NPU OOM，`scripts/resume_opd_after_oom.sh` 会等待 hw1 空闲，从最近的完整 checkpoint 自动恢复，并将 rollout 显存比例调为 0.35、最大模型长度调为 3072、PPO mini-batch 调为 4。
+如果单步在 actor backward 阶段触发 NPU OOM，`scripts/resume_opd_after_oom.sh` 会等待 hw1 空闲，从最近的完整 checkpoint 自动恢复，并将 rollout 显存比例调为 0.35、最大模型长度调为 3072。PPO mini-batch 保持为 8，因为 verl 会按 8 卡归一化全局 mini-batch。
 
 ## 测试与评测入口
 

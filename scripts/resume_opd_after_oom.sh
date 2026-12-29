@@ -18,7 +18,7 @@ env \
   OUTPUT_ROOT="${OUTPUT_ROOT}" \
   GPU_MEMORY_UTILIZATION=0.35 \
   MAX_MODEL_LEN=3072 \
-  PPO_MINI_BATCH_SIZE=4 \
+  PPO_MINI_BATCH_SIZE=8 \
   "${PYTHON}" -c 'import sys; print(sys.version)'
 
 env \
@@ -26,7 +26,7 @@ env \
   OUTPUT_ROOT="${OUTPUT_ROOT}" \
   GPU_MEMORY_UTILIZATION=0.35 \
   MAX_MODEL_LEN=3072 \
-  PPO_MINI_BATCH_SIZE=4 \
+  PPO_MINI_BATCH_SIZE=8 \
   bash "${PROJECT_ROOT}/scripts/run_text_before_vision_opd.sh" >"${TRAIN_LOG}" 2>&1 &
 TRAIN_PID=$!
 echo "[$(date -Is)] resumed training PID ${TRAIN_PID}, log ${TRAIN_LOG}"
