@@ -63,4 +63,4 @@ DRY_RUN=1 bash scripts/run_text_before_vision_opd.sh
 
 XLRS-Bench-lite 已由 eval/prepare_xlrs_bench.py 在 outputs/xlrs_bench/ 生成 3,080 题和 1,494 张图像的冻结评测输入。训练完成后使用 scripts/run_xlrs_dual_eval.sh 在 hw1、hw2 各启动一个独立的 vLLM-Ascend 服务，分片完成 XLRS accuracy 和 Pass@k。runner 复现上游的 image_zoom_in_tool XML 多轮裁剪交互。Pass@k 默认每题采样 32 次，按原仓库的无偏估计输出 pass@1、pass@2、pass@4、pass@8、pass@16、pass@32。两台机器之间只传递 OpenAI 兼容 HTTP 请求，不建立 HCCL communicator。
 
-单步若在 actor backward 阶段触发 NPU OOM，可使用 scripts/resume_opd_after_oom.sh。它会等待 hw1 空闲，从最近的完整 checkpoint 恢复，并使用较低的 rollout 显存比例和最大模型长度。PPO mini-batch 保持为 8，以满足 8 卡归一化要求。
+单步若在 actor backward 阶段触发 NPU OOM，可使用 scripts/resume_opd_after_oom.sh。它会等待 hw1 空闲，从最近的完整 checkpoint 恢复，并使用较低的 rollout 显存比例、最大 prompt 长度 3072 和最大模型长度 3584。PPO mini-batch 保持为 8，以满足 8 卡归一化要求。
