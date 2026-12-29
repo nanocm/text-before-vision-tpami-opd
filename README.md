@@ -79,7 +79,7 @@ DRY_RUN=1 PREFLIGHT_ALLOW_MISSING_MODELS=1 bash scripts/run_text_before_vision_o
 
 真正启动前需要确认四个模型路径，并完成本地模型、数据和运行时 preflight。默认的单机 8 卡配置不需要双机 HCCL 检查。只有设置 `TRAINER_NNODES>1` 时，才需要按 `~/wfx/quickstart.md` 动态设置节点地址，并通过 HCCL 标量 `all_reduce` 与跨节点 `all_gather_into_tensor` 预检。当前默认路径已经通过本地模型和数据检查。`QA.md` 记录的 hw2 HCCN 网关问题只影响使用 hw2 的多机配置。
 
-兼容旧入口的 `scripts/run_expert_knowledge_opd.sh` 只是转发到本机脚本。当前已完成静态检查、5 项 CPU OPD 数学断言、processor 和数据前置检查、完整 Hydra 配置解析、vLLM rollout、OPD loss 反向和 optimizer step 验证。正式训练已在 hw1 单机 8 卡后台运行，日志位于 `outputs/Text-Before-Vision-ExpertKnowledge-OPD-Qwen2.5-VL-7B-hw1-single/train.log`。
+兼容旧入口的 `scripts/run_expert_knowledge_opd.sh` 只是转发到本机脚本。当前已完成静态检查、5 项 CPU OPD 数学断言、processor 和数据前置检查、完整 Hydra 配置解析、vLLM rollout、OPD loss 反向和 optimizer step 验证。当前 retry 训练运行在 hw1 单机 8 卡，日志位于 `outputs/Text-Before-Vision-ExpertKnowledge-OPD-Qwen2.5-VL-7B-hw1-retry.train.log`。
 
 ## 测试与评测入口
 
