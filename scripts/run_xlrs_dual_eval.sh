@@ -41,8 +41,19 @@ wait_ready() {
   return 1
 }
 
+wait_ready_remote() {
+  for _ in $(seq 1 180); do
+    if ssh -o BatchMode=yes "${HW2_HOST}" "curl -fsS http://127.0.0.1:${HW2_PORT}/v1/models >/dev/null 2>&1"; then
+      return 0
+    fi
+    sleep 10
+  done
+  echo "Server did not become ready on ${HW2_HOST}:127.0.0.1:${HW2_PORT}" >&2
+  return 1
+}
+
 wait_ready "http://127.0.0.1:${LOCAL_PORT}/v1"
-wait_ready "http://${HW2_HOST}:${HW2_PORT}/v1"
+wait_ready_remote
 
 run_shard() {
   local shard="$1"
