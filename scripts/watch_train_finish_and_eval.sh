@@ -8,6 +8,7 @@ CKPT_ROOT="${EXP_DIR}/checkpoints"
 OUT_DIR="${PROJECT_ROOT}/outputs/xlrs_bench/final"
 MERGED="${EXP_DIR}/huggingface_final"
 WATCH_LOG="${EXP_DIR}/watch_finish.log"
+HW2_HOST="${HW2_HOST:-hw2}"
 mkdir -p "${OUT_DIR}"
 exec >>"${WATCH_LOG}" 2>&1
 echo "[$(date -Is)] watcher started for PID ${TRAIN_PID}"
@@ -17,6 +18,11 @@ LATEST="$(find "${CKPT_ROOT}" -mindepth 2 -maxdepth 2 -type d -name actor -print
 if [[ -z "${LATEST}" ]]; then echo "No FSDP checkpoint found"; exit 2; fi
 echo "[$(date -Is)] latest checkpoint ${LATEST}"
 TARGET_DIR="${MERGED}" bash "${PROJECT_ROOT}/scripts/merge_checkpoint.sh" "${LATEST}"
+echo "[$(date -Is)] waiting for ${HW2_HOST} to become idle before evaluation"
+while ! ssh -o BatchMode=yes "${HW2_HOST}" "/usr/local/bin/npu-smi info 2>/dev/null | grep -q 'No running processes found'"; do
+  sleep 60
+done
+echo "[$(date -Is)] ${HW2_HOST} is idle"
 MODEL_PATH="${MERGED}" OUT_DIR="${OUT_DIR}" SERVED_MODEL_NAME=Text-Before-Vision-Qwen2.5-VL \
   bash "${PROJECT_ROOT}/scripts/run_xlrs_dual_eval.sh"
 echo "[$(date -Is)] XLRS accuracy and Pass@k evaluation completed"
