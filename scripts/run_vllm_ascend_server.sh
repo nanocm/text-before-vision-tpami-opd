@@ -12,6 +12,7 @@ MAX_MODEL_LEN="${MAX_MODEL_LEN:-4096}"
 GPU_MEMORY_UTILIZATION="${GPU_MEMORY_UTILIZATION:-0.25}"
 SERVED_MODEL_NAME="${SERVED_MODEL_NAME:-Text-Before-Vision-Qwen2.5-VL}"
 ENABLE_TOOLS="${ENABLE_TOOLS:-0}"
+TENSOR_PARALLEL_SIZE="${TENSOR_PARALLEL_SIZE:-1}"
 
 if [[ -f /usr/local/Ascend/ascend-toolkit/set_env.sh ]]; then
   # shellcheck disable=SC1091
@@ -67,6 +68,9 @@ SERVER_ARGS=(
   --gpu-memory-utilization "${GPU_MEMORY_UTILIZATION}"
   --enforce-eager
 )
+if [[ "${TENSOR_PARALLEL_SIZE}" != "1" ]]; then
+  SERVER_ARGS+=(--tensor-parallel-size "${TENSOR_PARALLEL_SIZE}")
+fi
 if [[ "${ENABLE_TOOLS}" == "1" ]]; then
   SERVER_ARGS+=(--enable-auto-tool-choice --tool-call-parser qwen3_xml)
 fi

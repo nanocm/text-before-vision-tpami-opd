@@ -92,4 +92,4 @@ MODEL_PATH=~/wfx/models/initiacms/Text-Before-Vision/huggingface_merged \
 
 需要测试 XML 工具调用时加上 `ENABLE_TOOLS=1`，服务会启用 `qwen3_xml` parser。
 
-XLRS-Bench-lite 已在 `outputs/xlrs_bench/` 完成 3,080 题、1,494 张图像的冻结 manifest 和图像提取。训练完成后，显式启动 `scripts/run_vllm_ascend_server.sh`，再使用 `eval/run_xlrs_openai.py` 生成预测和 exact-set 13 类 macro/micro 分数。评测服务与训练共用 hw1 资源，不能与训练同时占卡。
+XLRS-Bench-lite 已在 `outputs/xlrs_bench/` 完成 3,080 题、1,494 张图像的冻结 manifest 和图像提取。训练完成后使用 `scripts/run_xlrs_dual_eval.sh` 在 hw1、hw2 各启动一个单机 vLLM-Ascend 服务，将请求分片并行处理。评测会分别生成 XLRS accuracy 和原仓库协议的 Pass@k。Pass@k 默认每题采样 32 次，并写出 `pass@1`、`pass@2`、`pass@4`、`pass@8`、`pass@16`、`pass@32`。两个服务是独立推理进程，不需要跨节点 HCCL。评测服务与训练共用 hw1 资源，必须在训练结束后启动。
