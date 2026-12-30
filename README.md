@@ -20,7 +20,7 @@ actor 与冻结模块的 FSDP `model_dtype` 显式设为 `bfloat16`，参数和�
 
 ## GPU 资源
 
-默认配置使用单机 8 张 Ascend 910（`trainer.nnodes=1`、`trainer.n_gpus_per_node=8`）。训练 worker 在这 8 张卡上共置可训练 post-SFT student、冻结的 pre-SFT student、冻结的 pre-SFT teacher 和冻结的 post-SFT teacher，四个模型都通过 FSDP 分片，不需要额外 GPU 部署教师或基座模型。训练内置的 vLLM rollout 也使用同一资源池，`tensor_model_parallel_size=1`，并通过 `free_cache_engine=True` 在训练和 rollout 之间释放缓存。一次完整 OPD 更新的 allocator 峰值约 48 GB，NPU 进程当前约 19–40 GB，超过原先按 16 GB 估算的安全值，因此不应与另一项需要同一批 hw1 卡的实验并行运行。
+默认配置使用单机 8 张 Ascend 910（`trainer.nnodes=1`、`trainer.n_gpus_per_node=8`）。训练 worker 在这 8 张卡上共置可训练的原始 Text-Before-Vision SFT+GRPO student、冻结的 Qwen2.5-VL base student、冻结的 Qwen2.5-VL base teacher 和冻结的 Text-Before-Vision SFT+GRPO teacher expert，四个模型都通过 FSDP 分片，不需要额外 GPU 部署教师或基座模型。训练内置的 vLLM rollout 也使用同一资源池，`tensor_model_parallel_size=1`，并通过 `free_cache_engine=True` 在训练和 rollout 之间释放缓存。一次完整 OPD 更新的 allocator 峰值约 48 GB，NPU 进程当前约 19–40 GB，超过原先按 16 GB 估算的安全值，因此不应与另一项需要同一批 hw1 卡的实验并行运行。
 
 当前配置使用 GRPO，关闭 KL loss、critic 和 reward model，因此不会额外占用 critic、reference policy 或 reward model 的 GPU。`scripts/run_vllm_ascend_server.sh` 是评测时的独立 OpenAI 兼容服务，只有在与训练并行启动时才需要另行安排 GPU。设置 `TRAINER_NNODES=2` 后才会扩展到双机 16 卡，并需要跨节点 HCCL 检查。
 
@@ -28,16 +28,22 @@ Hugging Face、datasets 和 verl 的缓存默认写入 `~/wfx/cache/text_before_
 
 ## 模型与数据
 
+## 当前实验阶段判定
+
+`initiacms/Text-Before-Vision` 是原论文完成 cold-start SFT 和 Agentic RLVR/GRPO 后的最终 checkpoint。本目录当前已经完成的 OPD run 从这个最终 checkpoint 初始化 student，并把同一个 checkpoint 作为 frozen teacher expert，因此它属于 **OPD-after-SFT+GRPO** 的探索性运行。它不等同于以 SFT-only checkpoint 为起点的正式 OPD 实验。
+
+正式的 OPD-after-SFT 实验需要单独的 SFT-only Hugging Face checkpoint。当前共享目录中只有原论文最终的 8 路 rank checkpoint 和其 `huggingface_merged` 导出目录，没有 SFT-only 权重。获得该 checkpoint 后，应将 `STUDENT_PATH` 和 `TEACHER_EXPERT_PATH` 指向 SFT-only 模型，再重新训练和评测。当前已有的训练和 XLRS/Pass@k 分数应保留为阶段性探索结果。
+
 训练需要四个 Hugging Face 格式的模型目录。
 
 | 角色 | 默认路径 | 状态 |
 | --- | --- | --- |
-| 可训练 post-SFT student | `~/wfx/models/initiacms/Text-Before-Vision/huggingface_merged` | 已由 8 个 rank checkpoint 导出并通过 SHA256 校验 |
-| 冻结 pre-SFT student | `~/wfx/models/Qwen/Qwen2.5-VL-7B-Instruct` | 本机已有完整 5 shard 权重 |
-| 冻结 pre-SFT teacher | `~/wfx/models/Qwen/Qwen2.5-VL-7B-Instruct` | 可用于加载验证，正式实验应替换为指定教师 |
-| 冻结 post-SFT teacher | `~/wfx/models/initiacms/Text-Before-Vision/huggingface_merged` | 已准备完成 |
+| 可训练 Text-Before-Vision student | `~/wfx/models/initiacms/Text-Before-Vision/huggingface_merged` | 原论文 SFT+Agentic RLVR/GRPO 后的 checkpoint，已由 8 个 rank 文件导出并通过 SHA256 校验 |
+| 冻结 base student | `~/wfx/models/Qwen/Qwen2.5-VL-7B-Instruct` | Text-Before-Vision recipe 之前的 Qwen2.5-VL base，本机已有完整 5 shard 权重 |
+| 冻结 base teacher | `~/wfx/models/Qwen/Qwen2.5-VL-7B-Instruct` | 与 base student 使用同一 Qwen2.5-VL base |
+| 冻结 Text-Before-Vision teacher expert | `~/wfx/models/initiacms/Text-Before-Vision/huggingface_merged` | 与可训练 student 的初始 checkpoint 相同，代表原论文 SFT+GRPO 后的 expert 状态 |
 
-Text-Before-Vision 仓库中的 `model_world_size_8_rank_*.pt` 是 8 路分布式 checkpoint，不能直接作为 `AutoModel` 的 Hugging Face 目录。它们已经使用原项目的 DeepEyes FSDP merger 导出到 `huggingface_merged`，并复制了 tokenizer 和 processor metadata。当前 `verl.model_merger` 对 Qwen2.5-VL 的 Megatron 合并未实现，因此保留了原项目的 DeepEyes merger。
+Text-Before-Vision 仓库中的 `model_world_size_8_rank_*.pt` 是原论文 SFT+Agentic RLVR/GRPO 产出的 8 路分布式 checkpoint，不能直接作为 `AutoModel` 的 Hugging Face 目录。它们已经使用原项目的 DeepEyes FSDP merger 导出到 `huggingface_merged`，并复制了 tokenizer 和 processor metadata。当前 `verl.model_merger` 对 Qwen2.5-VL 的 Megatron 合并未实现，因此保留了原项目的 DeepEyes merger。
 
 公开 rank 文件的下载入口是 [download_text_before_vision_sft.sh](/workspace/mnt/wangfengxiang/text/vision_opd/scripts/download_text_before_vision_sft.sh)。它只下载文件，不转换权重，也不启动训练。当前 8 个 rank 已通过 Proxy1 下载完成。需要使用 Proxy1 续传时执行 [download_text_before_vision_sft_proxy1.py](/workspace/mnt/wangfengxiang/text/vision_opd/scripts/download_text_before_vision_sft_proxy1.py)。
 

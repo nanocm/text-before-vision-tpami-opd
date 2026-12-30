@@ -35,6 +35,8 @@ $。实际反传的总损失为 $\eta_K\cdot(\ell_\text{opd}+\lambda_K\,\ell_\te
 
 ## 本机适配记录
 
+当前需要区分两个实验阶段。`initiacms/Text-Before-Vision` 是原论文 SFT+Agentic RLVR/GRPO 后的最终模型。已经完成的本机 OPD run 从这个最终模型初始化 student，并把它作为 teacher expert，因此是 OPD-after-SFT+GRPO 探索性结果。若 TPAMI 主实验要求 OPD-after-SFT，必须取得单独的 SFT-only checkpoint，并将 `STUDENT_PATH` 与 `TEACHER_EXPERT_PATH` 同时切换到该 checkpoint 后重新训练。当前共享目录没有 SFT-only 权重。
+
 当前源码运行在 `/workspace/mnt/wangfengxiang/text/vision_opd`，模型和数据仍放在共享目录 `~/wfx/models` 与 `~/wfx/datasets`。推荐使用 `/workspace/mnt/wangfengxiang/envs/text-before-vision-eval`，其中包含 `torch 2.7.1`、`torch-npu 2.7.1`、`transformers 4.57.1`、`vllm-ascend 0.11.0rc3`、Ray、Hydra 和 tensordict。源码的 CUDA requirements 不能直接安装到 Ascend 环境。
 
 Text-Before-Vision 的 Qwen2.5-VL 模型配置是 `Qwen2_5_VLForConditionalGeneration`。本适配使用模型自带 chat template，保留数据中 `<image>` 占位符和工具调用文本。`scripts/run_text_before_vision_opd.sh` 默认启用 `tool_agent`、多轮 rollout 以及 `configs/image_zoom_in_tool.yaml`。`ImageZoomInTool` 增加了缺省 schema，避免工具配置省略 schema 时初始化失败。
