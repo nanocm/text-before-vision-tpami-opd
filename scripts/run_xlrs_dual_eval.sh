@@ -79,7 +79,7 @@ run_shard() {
     --api-base "${endpoint}" --model "${MODEL_NAME}" --out "${OUT_DIR}/xlrs" \
     --samples 1 --temperature 0 --workers "${EVAL_WORKERS}" --shard-index "${shard}" --shard-count 2 \
     >"${log}" 2>&1 &
-  echo $!
+  LAST_PID=$!
 }
 
 XLRS_LOG0="${OUT_DIR}/xlrs_hw1.log"
@@ -88,7 +88,8 @@ if prediction_complete "${OUT_DIR}/xlrs/predictions_shard_00.jsonl" "$(expected_
   echo "Reusing completed XLRS hw1 shard"
   XLRS_PID0=""
 else
-  XLRS_PID0="$(run_shard 0 http://127.0.0.1:${LOCAL_PORT}/v1 "${XLRS_LOG0}")"
+  run_shard 0 http://127.0.0.1:${LOCAL_PORT}/v1 "${XLRS_LOG0}"
+  XLRS_PID0="${LAST_PID}"
 fi
 ssh "${HW2_HOST}" "cd '${HW2_PROJECT_ROOT}' && '${PYTHON}' '${PROJECT_ROOT}/eval/run_xlrs_passk.py' --api-base http://127.0.0.1:${HW2_PORT}/v1 --model '${MODEL_NAME}' --out '${OUT_DIR}/xlrs' --samples 1 --temperature 0 --workers '${EVAL_WORKERS}' --shard-index 1 --shard-count 2" >"${XLRS_LOG1}" 2>&1 &
 XLRS_REMOTE_PID=$!
@@ -104,7 +105,7 @@ run_passk_shard() {
     --api-base "${endpoint}" --model "${MODEL_NAME}" --out "${OUT_DIR}/passk" \
     --samples "${PASSK_SAMPLES}" --temperature 0.7 --workers "${EVAL_WORKERS}" --shard-index "${shard}" --shard-count 2 \
     >"${log}" 2>&1 &
-  echo $!
+  LAST_PID=$!
 }
 
 PASSK_LOG0="${OUT_DIR}/passk_hw1.log"
@@ -113,7 +114,8 @@ if prediction_complete "${OUT_DIR}/passk/predictions_shard_00.jsonl" "$(expected
   echo "Reusing completed Pass@k hw1 shard"
   PASSK_PID0=""
 else
-  PASSK_PID0="$(run_passk_shard 0 http://127.0.0.1:${LOCAL_PORT}/v1 "${PASSK_LOG0}")"
+  run_passk_shard 0 http://127.0.0.1:${LOCAL_PORT}/v1 "${PASSK_LOG0}"
+  PASSK_PID0="${LAST_PID}"
 fi
 ssh "${HW2_HOST}" "cd '${HW2_PROJECT_ROOT}' && '${PYTHON}' '${PROJECT_ROOT}/eval/run_xlrs_passk.py' --api-base http://127.0.0.1:${HW2_PORT}/v1 --model '${MODEL_NAME}' --out '${OUT_DIR}/passk' --samples '${PASSK_SAMPLES}' --temperature 0.7 --workers '${EVAL_WORKERS}' --shard-index 1 --shard-count 2" >"${PASSK_LOG1}" 2>&1 &
 PASSK_REMOTE_PID=$!
