@@ -12,6 +12,7 @@ LOCAL_PORT="${LOCAL_PORT:-8000}"
 HW2_PORT="${HW2_PORT:-8001}"
 PASSK_SAMPLES="${PASSK_SAMPLES:-32}"
 EVAL_WORKERS="${EVAL_WORKERS:-16}"
+QUESTION_COUNT="$(wc -l < "${PROJECT_ROOT}/outputs/xlrs_bench/questions.jsonl")"
 
 mkdir -p "${OUT_DIR}/xlrs" "${OUT_DIR}/passk"
 LOCAL_LOG="${OUT_DIR}/vllm_hw1.log"
@@ -55,6 +56,19 @@ wait_ready_remote() {
 wait_ready "http://127.0.0.1:${LOCAL_PORT}/v1"
 wait_ready_remote
 
+expected_records() {
+  local samples="$1"
+  local shard="$2"
+  local total=$((QUESTION_COUNT * samples))
+  echo $(((total + 2 - shard - 1) / 2))
+}
+
+prediction_complete() {
+  local path="$1"
+  local expected="$2"
+  [[ -s "${path}" ]] && [[ "$(wc -l < "${path}")" -eq "${expected}" ]]
+}
+
 run_shard() {
   local shard="$1"
   local endpoint="$2"
@@ -68,10 +82,15 @@ run_shard() {
 
 XLRS_LOG0="${OUT_DIR}/xlrs_hw1.log"
 XLRS_LOG1="${OUT_DIR}/xlrs_hw2.log"
-XLRS_PID0="$(run_shard 0 http://127.0.0.1:${LOCAL_PORT}/v1 "${XLRS_LOG0}")"
+if prediction_complete "${OUT_DIR}/xlrs/predictions_shard_00.jsonl" "$(expected_records 1 0)"; then
+  echo "Reusing completed XLRS hw1 shard"
+  XLRS_PID0=""
+else
+  XLRS_PID0="$(run_shard 0 http://127.0.0.1:${LOCAL_PORT}/v1 "${XLRS_LOG0}")"
+fi
 ssh "${HW2_HOST}" "cd '${HW2_PROJECT_ROOT}' && '${PYTHON}' '${PROJECT_ROOT}/eval/run_xlrs_passk.py' --api-base http://127.0.0.1:${HW2_PORT}/v1 --model '${MODEL_NAME}' --out '${OUT_DIR}/xlrs' --samples 1 --temperature 0 --workers '${EVAL_WORKERS}' --shard-index 1 --shard-count 2" >"${XLRS_LOG1}" 2>&1 &
 XLRS_REMOTE_PID=$!
-wait "${XLRS_PID0}"
+if [[ -n "${XLRS_PID0}" ]]; then wait "${XLRS_PID0}"; fi
 wait "${XLRS_REMOTE_PID}"
 "${PYTHON}" "${PROJECT_ROOT}/eval/score_xlrs.py" --inputs "${OUT_DIR}/xlrs/predictions_shard_00.jsonl" "${OUT_DIR}/xlrs/predictions_shard_01.jsonl" --out "${OUT_DIR}/xlrs/score.json"
 
@@ -88,10 +107,15 @@ run_passk_shard() {
 
 PASSK_LOG0="${OUT_DIR}/passk_hw1.log"
 PASSK_LOG1="${OUT_DIR}/passk_hw2.log"
-PASSK_PID0="$(run_passk_shard 0 http://127.0.0.1:${LOCAL_PORT}/v1 "${PASSK_LOG0}")"
+if prediction_complete "${OUT_DIR}/passk/predictions_shard_00.jsonl" "$(expected_records "${PASSK_SAMPLES}" 0)"; then
+  echo "Reusing completed Pass@k hw1 shard"
+  PASSK_PID0=""
+else
+  PASSK_PID0="$(run_passk_shard 0 http://127.0.0.1:${LOCAL_PORT}/v1 "${PASSK_LOG0}")"
+fi
 ssh "${HW2_HOST}" "cd '${HW2_PROJECT_ROOT}' && '${PYTHON}' '${PROJECT_ROOT}/eval/run_xlrs_passk.py' --api-base http://127.0.0.1:${HW2_PORT}/v1 --model '${MODEL_NAME}' --out '${OUT_DIR}/passk' --samples '${PASSK_SAMPLES}' --temperature 0.7 --workers '${EVAL_WORKERS}' --shard-index 1 --shard-count 2" >"${PASSK_LOG1}" 2>&1 &
 PASSK_REMOTE_PID=$!
-wait "${PASSK_PID0}"
+if [[ -n "${PASSK_PID0}" ]]; then wait "${PASSK_PID0}"; fi
 wait "${PASSK_REMOTE_PID}"
 "${PYTHON}" "${PROJECT_ROOT}/eval/score_xlrs.py" --inputs "${OUT_DIR}/passk/predictions_shard_00.jsonl" "${OUT_DIR}/passk/predictions_shard_01.jsonl" --out "${OUT_DIR}/passk/score.json"
 
