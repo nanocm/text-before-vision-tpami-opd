@@ -16,16 +16,16 @@ $\eta=\frac{\|\nabla_\theta \ell_\text{opd}\|_2}{\|\nabla_\theta(\ell_\text{opd}
 
 在我的实验中，我希望使用类似的框架解决遥感领域视觉模型强化学习任务中专家知识微调对强化学习的影响，让模型能更好地调用放大图像、切片图像等工具，更好地分析超高分辨率的遥感图像。  
 这类任务中，首先需要使用遥感领域的地球科学专业文本对通用的视觉模型进行SFT以注入专家知识，之后使用OPD进行toll calling能力的强化。  
-这里存在的问题是通用视觉模型的先验知识和SFT后的专家知识可能是冲突的，例如在统计某山区农田的面积时，学生模型根据常识放大了很多平原地块，但实际上应该也考虑山上梯田，专家知识在这里没有影响到tool call过程。我们希望用类似上文的方式，通过“专家知识引入前后模型的变化”来消除先验的影响。这需要4个模型，分别是微调前的学生模型$p^\theta_s$、微调后的学生模型$p^\theta_{s,k}$、微调前的教师模型$q_t$、微调后的教师模型$q_{t,k}$。    
+这里的 OPD 扩展从原论文已经完成 SFT+Agentic RLVR/GRPO 的 Text-Before-Vision checkpoint 继续训练。通用 Qwen2.5-VL base 与原论文专家 checkpoint 之间的知识变化可能影响工具调用过程，例如统计某山区农田面积时，原有视觉先验可能放大平原地块，而遥感专家知识要求同时考虑山上梯田。我们希望通过“Text-Before-Vision recipe 注入前后模型的变化”消除这类先验影响。这需要4个模型，分别是 recipe 注入前的学生模型$p^	heta_s$、原论文 Text-Before-Vision checkpoint 初始化的学生模型$p^	heta_{s,k}$、recipe 注入前的教师模型$q_t$、原论文 Text-Before-Vision checkpoint 初始化的教师模型$q_{t,k}$。
 具体来说，我考虑这种实现方法。为便于叙述，定义图片$I$、文本问题$x$、rollout结果为$\tau$，代码实现部分如下：  
 1. 给定图片-文本数据集和待训练的学生模型$p^\theta_{s,k}$，进行一轮rollout。
 2. 将带图片的问题通过学生模型$p^\theta_{s,k}$，得到一组概率$\text{log}(p^\theta_{s,k}(\tau|I, x))$;
-3. 将带图片的问题通过微调前的学生模型$p^\theta_{s}$，得到一组概率$\text{log}(p^\theta_{s}(\tau|I,x))$;
+3. 将带图片的问题通过Qwen2.5-VL base student$p^\theta_{s}$，得到一组概率$\text{log}(p^\theta_{s}(\tau|I,x))$;
 4. 将带图片的问题通过教师模型$q_{t,k}$，得到一组概率$\text{log}(q_{t,k}(\tau|I,x))$;
 5. 将带图片的问题通过微调前的教师模型$q_{t}$，得到一组概率$\text{log}(q_{t}(\tau|I,x))$;
 6. 数值稳定性处理：专家知识增量 $\text{log}(q_{t,k}(\tau|I, x))-\text{log}(q_t(\tau|I, x))$ 在 $q_t(\tau|I,x)$ 接近0的token上（例如教师微调前后对某个token的判断发生剧烈变化时）容易出现数值爆炸，需要在构造 $q^*_t$ 之前对其做截断：$\Delta_K=\text{clip}\Big(\text{log}(q_{t,k}(\tau|I, x))-\text{log}(q_t(\tau|I, x)),\ -c,\ c\Big)$
    其中 $c$ 为固定阈值，与第一部分的截断阈值可以分开调节。
-7. 计算一个辅助分布 $\text{log}(q^*_t(\tau|I, x))=\text{log}(\text{stop\_gradient}(p^\theta_{s}(\tau|I,x)))+\Delta_K$，其中 $p^\theta_s$ 为冻结、不参与训练的微调前学生模型，此处同样需要显式 stop-gradient（虽然 $p^\theta_s$ 本身不更新，但仍建议在代码里显式 detach，避免因为共享计算图或未来重构导致意外的梯度泄漏）。
+7. 计算一个辅助分布 $\text{log}(q^*_t(\tau|I, x))=\text{log}(\text{stop\_gradient}(p^\theta_{s}(\tau|I,x)))+\Delta_K$，其中 $p^\theta_s$ 为冻结、不参与训练的Qwen2.5-VL base student，此处同样需要显式 stop-gradient（虽然 $p^\theta_s$ 本身不更新，但仍建议在代码里显式 detach，避免因为共享计算图或未来重构导致意外的梯度泄漏）。
 8. 计算专家知识辅助损失 $\ell_\text{exk}=D_{KL}(p^\theta_{s,k}(\tau|I, x)||q^*_t(\tau|I, x))$
 9. 计算标准OPD损失 $\ell_\text{opd}=D_{KL}(p^\theta_{s,k}(\tau|I, x)||q_{t,k}(\tau|I, x))$
 10. 梯度范数归一化：与第一部分同理，引入归一化系数 $\eta_K$，使叠加 $\ell_\text{exk}$ 之后的梯度模长与仅使用 $\ell_\text{opd}$ 时保持一致：$
@@ -59,7 +59,7 @@ DRY_RUN=1 bash scripts/run_text_before_vision_opd.sh
 
 默认配置是单机 8 卡（`trainer.nnodes=1`）。FSDP 仍使用本机卡间 HCCL 通信，正式训练前只需通过本地模型、数据和运行时 preflight，不需要 hw2 地址或跨节点 HCCL gather。只有设置 `TRAINER_NNODES>1` 进行多机训练时，才必须按 `~/wfx/quickstart.md` 动态设置节点地址，并按 `~/wfx/QA.md` 先通过 HCCL 标量 all-reduce 与跨节点 all-gather。当前 QA 记录的 hw2 HCCN 网关缺失只阻塞涉及 hw2 的多机配置。
 
-测试侧提供 `scripts/run_vllm_ascend_server.sh` 和 `eval/run_eval.sh`。前者要求 post-SFT 模型已经导出为 Hugging Face 格式，后者使用 OpenAI 兼容 API 做 benchmark 推理和评分。两者都只在显式执行时运行。
+测试侧提供 `scripts/run_vllm_ascend_server.sh` 和 `eval/run_eval.sh`。前者要求 原论文 SFT+Agentic RLVR/GRPO checkpoint已经导出为 Hugging Face 格式，后者使用 OpenAI 兼容 API 做 benchmark 推理和评分。两者都只在显式执行时运行。
 
 XLRS-Bench-lite 已由 eval/prepare_xlrs_bench.py 在 outputs/xlrs_bench/ 生成 3,080 题和 1,494 张图像的冻结评测输入。训练完成后使用 scripts/run_xlrs_four_server_eval.sh 在 hw1、hw2 各启动两个 TP=4 的独立 vLLM-Ascend 服务，绑定每节点的 0–3 和 4–7 卡，使用四个 shard 并行完成 XLRS accuracy 和 Pass@k。runner 复现上游的 image_zoom_in_tool XML 多轮裁剪交互。Pass@k 默认每题采样 32 次，按原仓库的无偏估计输出 pass@1、pass@2、pass@4、pass@8、pass@16、pass@32。四个服务之间只传递 OpenAI 兼容 HTTP 请求，不建立 HCCL communicator。
 
