@@ -26,7 +26,8 @@ if [[ ! -f "${MODEL_PATH}/config.json" ]]; then
   echo "Model config not found: ${MODEL_PATH}/config.json" >&2
   exit 1
 fi
-if [[ ! -f "${MODEL_PATH}/model.safetensors.index.json" && ! -f "${MODEL_PATH}/pytorch_model.bin.index.json" ]]; then
+if [[ ! -f "${MODEL_PATH}/model.safetensors.index.json" && ! -f "${MODEL_PATH}/pytorch_model.bin.index.json" \
+  && ! -f "${MODEL_PATH}/model.safetensors" && ! -f "${MODEL_PATH}/pytorch_model.bin" ]]; then
   echo "Hugging Face weight index not found under ${MODEL_PATH}." >&2
   echo "Export the post-SFT checkpoint to Hugging Face format before starting the server." >&2
   exit 1
@@ -43,7 +44,13 @@ index_path = next(
     None,
 )
 if index_path is None:
-    raise SystemExit("weight index disappeared while checking the model")
+    single_file = next(
+        (candidate for candidate in (model_path / "model.safetensors", model_path / "pytorch_model.bin") if candidate.is_file()),
+        None,
+    )
+    if single_file is None:
+        raise SystemExit("model weights disappeared while checking the model")
+    raise SystemExit(0)
 index = json.loads(index_path.read_text(encoding="utf-8"))
 missing = sorted({name for name in index.get("weight_map", {}).values() if not (model_path / name).is_file()})
 if missing:
