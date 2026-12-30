@@ -12,12 +12,21 @@ HW2_HOST="${HW2_HOST:-hw2}"
 mkdir -p "${OUT_DIR}"
 exec >>"${WATCH_LOG}" 2>&1
 echo "[$(date -Is)] watcher started for PID ${TRAIN_PID}"
-while kill -0 "${TRAIN_PID}" 2>/dev/null; do sleep 60; done
-echo "[$(date -Is)] training process exited"
+if [[ "${SKIP_TRAIN_WAIT:-0}" == "1" ]]; then
+  echo "[$(date -Is)] training completion was supplied by the caller"
+else
+  while kill -0 "${TRAIN_PID}" 2>/dev/null; do sleep 60; done
+  echo "[$(date -Is)] training process exited"
+fi
 LATEST="$(find "${CKPT_ROOT}" -mindepth 2 -maxdepth 2 -type d -name actor -printf "%h\n" | sort -V | tail -1)"
 if [[ -z "${LATEST}" ]]; then echo "No FSDP checkpoint found"; exit 2; fi
 echo "[$(date -Is)] latest checkpoint ${LATEST}"
 TARGET_DIR="${MERGED}" bash "${PROJECT_ROOT}/scripts/merge_checkpoint.sh" "${LATEST}"
+echo "[$(date -Is)] waiting for any local partial evaluation to finish"
+while pgrep -f "eval/run_xlrs_passk.py" >/dev/null 2>&1; do
+  sleep 60
+done
+pkill -f "vllm.entrypoints.openai.api_server.*--port 8000" >/dev/null 2>&1 || true
 echo "[$(date -Is)] waiting for ${HW2_HOST} to become idle before evaluation"
 while [[ "$(ssh -o BatchMode=yes "${HW2_HOST}" "/usr/local/bin/npu-smi info 2>/dev/null | grep -Ec '^\\|[[:space:]]+[0-7][[:space:]]+[01][[:space:]]+\\|[[:space:]]+[0-9]+[[:space:]]+\\|'" || true)" != "0" ]]; do
   sleep 60
