@@ -33,5 +33,5 @@ while [[ "$(ssh -o BatchMode=yes "${HW2_HOST}" "/usr/local/bin/npu-smi info 2>/d
 done
 echo "[$(date -Is)] ${HW2_HOST} is idle"
 MODEL_PATH="${MERGED}" OUT_DIR="${OUT_DIR}" SERVED_MODEL_NAME=Text-Before-Vision-Qwen2.5-VL \
-  bash "${PROJECT_ROOT}/scripts/run_xlrs_dual_eval.sh"
+  bash "${PROJECT_ROOT}/scripts/run_xlrs_four_server_eval.sh"
 echo "[$(date -Is)] XLRS accuracy and Pass@k evaluation completed"
