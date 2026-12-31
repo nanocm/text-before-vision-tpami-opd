@@ -33,7 +33,7 @@ echo "Converting FSDP rank checkpoints from ${MODEL_ROOT} to ${TARGET_DIR}."
   --local_dir "${MODEL_ROOT}" \
   --target_dir "${TARGET_DIR}"
 
-echo "Conversion completed. Use ${TARGET_DIR} as the post-SFT Hugging Face model path after running the preflight checker."
+echo "Conversion completed. Use ${TARGET_DIR} as the Text-Before-Vision SFT+Agentic-RLVR/GRPO Hugging Face model path after running the preflight checker."
 
 "${PYTHON}" - <<PY
 from pathlib import Path

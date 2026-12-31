@@ -20,7 +20,7 @@ actor 与冻结模块的 FSDP `model_dtype` 显式设为 `bfloat16`，参数和�
 
 ## GPU 资源
 
-默认配置使用单机 8 张 Ascend 910（`trainer.nnodes=1`、`trainer.n_gpus_per_node=8`）。训练 worker 在这 8 张卡上共置可训练的原始 Text-Before-Vision SFT+GRPO student、冻结的 Qwen2.5-VL base student、冻结的 Qwen2.5-VL base teacher 和冻结的 Text-Before-Vision SFT+GRPO teacher expert，四个模型都通过 FSDP 分片，不需要额外 GPU 部署教师或基座模型。训练内置的 vLLM rollout 也使用同一资源池，`tensor_model_parallel_size=1`，并通过 `free_cache_engine=True` 在训练和 rollout 之间释放缓存。一次完整 OPD 更新的 allocator 峰值约 48 GB，NPU 进程当前约 19–40 GB，超过原先按 16 GB 估算的安全值，因此不应与另一项需要同一批 hw1 卡的实验并行运行。
+默认配置使用单机 8 张 Ascend 910（`trainer.nnodes=1`、`trainer.n_gpus_per_node=8`）。训练 worker 在这 8 张卡上共置可训练的 SFT-only student、冻结的 Qwen2.5-VL base student、冻结的 Qwen2.5-VL base teacher 和冻结的 SFT-only teacher expert，四个模型都通过 FSDP 分片，不需要额外 GPU 部署教师或基座模型。训练内置的 vLLM rollout 也使用同一资源池，`tensor_model_parallel_size=1`，并通过 `free_cache_engine=True` 在训练和 rollout 之间释放缓存。正式运行记录的 allocator 峰值约 52.21 GB，单卡 HBM 使用量约 36–40 GB。hw1 训练期间需要独占这 8 张卡。
 
 当前配置使用 GRPO，关闭 KL loss、critic 和 reward model，因此不会额外占用 critic、reference policy 或 reward model 的 GPU。`scripts/run_vllm_ascend_server.sh` 是评测时的独立 OpenAI 兼容服务，只有在与训练并行启动时才需要另行安排 GPU。设置 `TRAINER_NNODES=2` 后才会扩展到双机 16 卡，并需要跨节点 HCCL 检查。
 
@@ -30,18 +30,20 @@ Hugging Face、datasets 和 verl 的缓存默认写入 `~/wfx/cache/text_before_
 
 ## 当前实验阶段判定
 
-`initiacms/Text-Before-Vision` 是原论文完成 cold-start SFT 和 Agentic RLVR/GRPO 后的最终 checkpoint。本目录当前已经完成的 OPD run 从这个最终 checkpoint 初始化 student，并把同一个 checkpoint 作为 frozen teacher expert，因此它属于 **OPD-after-SFT+GRPO** 的探索性运行。它不等同于以 SFT-only checkpoint 为起点的正式 OPD 实验。
+正式 TPAMI 主实验已经按原始 Qwen2.5-VL → SFT → OPD 流程完成。SFT 从原始 Qwen2.5-VL 开始，使用 `text_en_cot` 和 `geollava_superrs` 数据。OPD 的 student 和 teacher expert 都从本次 SFT-only checkpoint 初始化，base student 和 base teacher 都保持为原始 Qwen2.5-VL。
 
-正式的 OPD-after-SFT 实验需要单独的 SFT-only Hugging Face checkpoint。当前共享目录中只有原论文最终的 8 路 rank checkpoint 和其 `huggingface_merged` 导出目录，没有 SFT-only 权重。获得该 checkpoint 后，应将 `STUDENT_PATH` 和 `TEACHER_EXPERT_PATH` 指向 SFT-only 模型，再重新训练和评测。当前已有的训练和 XLRS/Pass@k 分数应保留为阶段性探索结果。
+正式 SFT checkpoint 位于 `outputs/Text-Before-Vision-SFT-Qwen2.5-VL-7B-hw1`。正式 OPD checkpoint 位于 `outputs/Text-Before-Vision-SFT-ExpertKnowledge-OPD-Qwen2.5-VL-7B-hw1/checkpoints/global_step_1509`，合并后的 Hugging Face 目录位于同一实验目录的 `huggingface_final`。
+
+旧目录 `Text-Before-Vision-ExpertKnowledge-OPD-Qwen2.5-VL-7B-hw1-retry` 仍保留。它从原论文 SFT+GRPO checkpoint 开始，属于 exploratory 运行，不能与本节正式结果混用。
 
 训练需要四个 Hugging Face 格式的模型目录。
 
 | 角色 | 默认路径 | 状态 |
 | --- | --- | --- |
-| 可训练 Text-Before-Vision student | `~/wfx/models/initiacms/Text-Before-Vision/huggingface_merged` | 原论文 SFT+Agentic RLVR/GRPO 后的 checkpoint，已由 8 个 rank 文件导出并通过 SHA256 校验 |
+| 可训练 Text-Before-Vision student | `outputs/Text-Before-Vision-SFT-Qwen2.5-VL-7B-hw1` | 本次从原始 Qwen2.5-VL 重新训练得到的 SFT-only checkpoint |
 | 冻结 base student | `~/wfx/models/Qwen/Qwen2.5-VL-7B-Instruct` | Text-Before-Vision recipe 之前的 Qwen2.5-VL base，本机已有完整 5 shard 权重 |
 | 冻结 base teacher | `~/wfx/models/Qwen/Qwen2.5-VL-7B-Instruct` | 与 base student 使用同一 Qwen2.5-VL base |
-| 冻结 Text-Before-Vision teacher expert | `~/wfx/models/initiacms/Text-Before-Vision/huggingface_merged` | 与可训练 student 的初始 checkpoint 相同，代表原论文 SFT+GRPO 后的 expert 状态 |
+| 冻结 Text-Before-Vision teacher expert | `outputs/Text-Before-Vision-SFT-Qwen2.5-VL-7B-hw1` | 与正式 student 的初始 checkpoint 相同，代表本次 SFT-only expert 状态 |
 
 Text-Before-Vision 仓库中的 `model_world_size_8_rank_*.pt` 是原论文 SFT+Agentic RLVR/GRPO 产出的 8 路分布式 checkpoint，不能直接作为 `AutoModel` 的 Hugging Face 目录。它们已经使用原项目的 DeepEyes FSDP merger 导出到 `huggingface_merged`，并复制了 tokenizer 和 processor metadata。当前 `verl.model_merger` 对 Qwen2.5-VL 的 Megatron 合并未实现，因此保留了原项目的 DeepEyes merger。
 
@@ -58,7 +60,7 @@ Proxy1 分段续传入口是 [download_text_before_vision_sft_proxy1.py](/worksp
 
 原项目使用 DeepEyes 的 FSDP merger 导出 Hugging Face 权重。本目录提供 [convert_text_before_vision_checkpoint.sh](/workspace/mnt/wangfengxiang/text/vision_opd/scripts/convert_text_before_vision_checkpoint.sh)，用于在未来重新下载 checkpoint 时复现转换。
 
-训练数据已经在 `~/wfx/datasets/initiacms/Text-Before-Vision/rl/geollava8k_size12k_all_threads_resized.parquet`。它有 12,078 条记录，每条记录都含 `prompt`、JPEG `bytes`、图像路径和奖励字段。读取优先使用内嵌 bytes，不依赖原数据中的 `/home/chenmingshuo-p/...` 路径。
+SFT 使用 `sft/dataset_info.json` 中登记的 148,777 条纯文本 CoT 样本和 12,228 条 GeoLLaVA 样本。OPD 使用 `~/wfx/datasets/initiacms/Text-Before-Vision/rl/geollava8k_size12k_all_threads_resized.parquet` 中的 12,078 条记录，每条记录含 `prompt`、JPEG `bytes`、图像路径和奖励字段。读取优先使用内嵌 bytes，不依赖原数据中的 `/home/chenmingshuo-p/...` 路径。
 
 先执行只读前置检查。
 
@@ -100,4 +102,4 @@ MODEL_PATH=~/wfx/models/initiacms/Text-Before-Vision/huggingface_merged \
 
 需要测试 XML 工具调用时加上 `ENABLE_TOOLS=1`，服务会启用 `qwen3_xml` parser。
 
-XLRS-Bench-lite 已在 `outputs/xlrs_bench/` 完成 3,080 题、1,494 张图像的冻结 manifest 和图像提取。训练完成后使用 `scripts/run_xlrs_four_server_eval.sh` 在 hw1、hw2 各启动两个 TP=4 的 vLLM-Ascend 服务，分别绑定本节点的 0–3 和 4–7 卡，将请求分成四个 shard 并行处理。评测 runner 复现上游的 `image_zoom_in_tool` XML 多轮裁剪交互，并分别生成 XLRS accuracy 和原仓库协议的 Pass@k。Pass@k 默认每题采样 32 次，并写出 `pass@1`、`pass@2`、`pass@4`、`pass@8`、`pass@16`、`pass@32`。四个服务是独立推理进程，只通过 OpenAI 兼容 HTTP 通信，不需要跨节点 HCCL。评测服务与训练共用 hw1 资源，必须在训练结束后启动。
+XLRS-Bench-lite 已在 `outputs/xlrs_bench/` 完成 3,080 题、1,494 张图像的冻结 manifest 和图像提取。正式 OPD 模型已在 hw1、hw3、hw4 各启动两个 TP=4 的 vLLM-Ascend 服务，使用六个 shard 并行完成 XLRS accuracy 和原仓库协议的 Pass@k。hw2 当时由高优先级实验占用，因此保持未使用。结果位于 `outputs/xlrs_bench/formal_opd_sft_only_6server/`。XLRS accuracy 的 micro accuracy 为 `0.4142857143`，Pass@1 为 `0.32421875`，Pass@2 为 `0.4934279430`，Pass@4 为 `0.6810152424`，Pass@8 为 `0.8363668154`，Pass@16 为 `0.9260390715`，Pass@32 为 `0.9642857143`。

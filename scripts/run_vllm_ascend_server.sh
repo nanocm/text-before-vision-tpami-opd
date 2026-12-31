@@ -29,7 +29,7 @@ fi
 if [[ ! -f "${MODEL_PATH}/model.safetensors.index.json" && ! -f "${MODEL_PATH}/pytorch_model.bin.index.json" \
   && ! -f "${MODEL_PATH}/model.safetensors" && ! -f "${MODEL_PATH}/pytorch_model.bin" ]]; then
   echo "Hugging Face weight index not found under ${MODEL_PATH}." >&2
-  echo "Export the post-SFT checkpoint to Hugging Face format before starting the server." >&2
+  echo "Export the selected Text-Before-Vision checkpoint to Hugging Face format before starting the server." >&2
   exit 1
 fi
 

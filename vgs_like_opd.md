@@ -35,13 +35,13 @@ $。实际反传的总损失为 $\eta_K\cdot(\ell_\text{opd}+\lambda_K\,\ell_\te
 
 ## 本机适配记录
 
-当前需要区分两个实验阶段。`initiacms/Text-Before-Vision` 是原论文 SFT+Agentic RLVR/GRPO 后的最终模型。已经完成的本机 OPD run 从这个最终模型初始化 student，并把它作为 teacher expert，因此是 OPD-after-SFT+GRPO 探索性结果。若 TPAMI 主实验要求 OPD-after-SFT，必须取得单独的 SFT-only checkpoint，并将 `STUDENT_PATH` 与 `TEACHER_EXPERT_PATH` 同时切换到该 checkpoint 后重新训练。当前共享目录没有 SFT-only 权重。
+正式主实验已完成原始 Qwen2.5-VL → SFT → OPD 流程。正式 OPD 的 student 和 teacher expert 指向 `outputs/Text-Before-Vision-SFT-Qwen2.5-VL-7B-hw1`，student base 和 teacher 指向原始 Qwen2.5-VL。旧的 `Text-Before-Vision-ExpertKnowledge-OPD-Qwen2.5-VL-7B-hw1-retry` 仍是从 SFT+GRPO checkpoint 开始的 exploratory run。
 
 当前源码运行在 `/workspace/mnt/wangfengxiang/text/vision_opd`，模型和数据仍放在共享目录 `~/wfx/models` 与 `~/wfx/datasets`。推荐使用 `/workspace/mnt/wangfengxiang/envs/text-before-vision-eval`，其中包含 `torch 2.7.1`、`torch-npu 2.7.1`、`transformers 4.57.1`、`vllm-ascend 0.11.0rc3`、Ray、Hydra 和 tensordict。源码的 CUDA requirements 不能直接安装到 Ascend 环境。
 
 Text-Before-Vision 的 Qwen2.5-VL 模型配置是 `Qwen2_5_VLForConditionalGeneration`。本适配使用模型自带 chat template，保留数据中 `<image>` 占位符和工具调用文本。`scripts/run_text_before_vision_opd.sh` 默认启用 `tool_agent`、多轮 rollout 以及 `configs/image_zoom_in_tool.yaml`。`ImageZoomInTool` 增加了缺省 schema，避免工具配置省略 schema 时初始化失败。
 
-训练入口需要四个 Hugging Face 格式模型目录。当前完整的 `Qwen2.5-VL-7B-Instruct` 可用于加载和 processor 验证，Text-Before-Vision 的 8 个 rank checkpoint 已下载并通过 SHA256 校验。仓库里的 `model_world_size_8_rank_*.pt` 不能直接交给 `AutoModel`，已经使用原项目的 DeepEyes FSDP merger 导出到 `huggingface_merged`。
+训练入口需要四个 Hugging Face 格式模型目录。正式 student 和 teacher expert 使用本次 SFT-only 目录，base student 和 teacher 使用原始 `Qwen2.5-VL-7B-Instruct`。OPD 的最终 8 路 rank checkpoint 已合并到 `huggingface_final`，可直接用于推理。
 
 原项目的导出步骤使用 DeepEyes 的 `scripts/model_merger.py`。8 个 rank 文件已经完成转换，`scripts/convert_text_before_vision_checkpoint.sh` 保留用于未来重新导出。
 
@@ -57,12 +57,12 @@ DRY_RUN=1 bash scripts/run_text_before_vision_opd.sh
 
 训练入口把 Hugging Face、datasets 和 verl cache 放在 `~/wfx/cache/text_before_vision_opd`，避免默认的只读缓存目录。
 
-默认资源配置是单机 8 张 Ascend 910。训练 worker 将可训练 student、三个冻结 OPD 模型和训练内置 vLLM rollout 共置在这 8 张卡上，冻结模型使用 FSDP 分片和参数 offload，不需要额外 GPU 部署模型。实测完整更新峰值约 48 GB allocator 显存，不能与同一批 hw1 卡上的高优先级实验并行运行。当前 GRPO 配置关闭 KL loss、critic 和 reward model。只有把 `TRAINER_NNODES` 设置为大于 1 时才会使用多机资源。
+默认资源配置是单机 8 张 Ascend 910。训练 worker 将可训练 student、三个冻结 OPD 模型和训练内置 vLLM rollout 共置在这 8 张卡上，冻结模型使用 FSDP 分片和参数 offload，不需要额外 GPU 部署模型。正式运行记录的完整更新峰值约 52.21 GB allocator 显存，hw1 训练期间需要独占这 8 张卡。当前 GRPO 配置关闭 KL loss、critic 和 reward model。只有把 `TRAINER_NNODES` 设置为大于 1 时才会使用多机资源。
 
 默认配置是单机 8 卡（`trainer.nnodes=1`）。FSDP 仍使用本机卡间 HCCL 通信，正式训练前只需通过本地模型、数据和运行时 preflight，不需要 hw2 地址或跨节点 HCCL gather。只有设置 `TRAINER_NNODES>1` 进行多机训练时，才必须按 `~/wfx/quickstart.md` 动态设置节点地址，并按 `~/wfx/QA.md` 先通过 HCCL 标量 all-reduce 与跨节点 all-gather。当前 QA 记录的 hw2 HCCN 网关缺失只阻塞涉及 hw2 的多机配置。
 
 测试侧提供 `scripts/run_vllm_ascend_server.sh` 和 `eval/run_eval.sh`。前者要求 原论文 SFT+Agentic RLVR/GRPO checkpoint已经导出为 Hugging Face 格式，后者使用 OpenAI 兼容 API 做 benchmark 推理和评分。两者都只在显式执行时运行。
 
-XLRS-Bench-lite 已由 eval/prepare_xlrs_bench.py 在 outputs/xlrs_bench/ 生成 3,080 题和 1,494 张图像的冻结评测输入。训练完成后使用 scripts/run_xlrs_four_server_eval.sh 在 hw1、hw2 各启动两个 TP=4 的独立 vLLM-Ascend 服务，绑定每节点的 0–3 和 4–7 卡，使用四个 shard 并行完成 XLRS accuracy 和 Pass@k。runner 复现上游的 image_zoom_in_tool XML 多轮裁剪交互。Pass@k 默认每题采样 32 次，按原仓库的无偏估计输出 pass@1、pass@2、pass@4、pass@8、pass@16、pass@32。四个服务之间只传递 OpenAI 兼容 HTTP 请求，不建立 HCCL communicator。
+XLRS-Bench-lite 已由 eval/prepare_xlrs_bench.py 在 outputs/xlrs_bench/ 生成 3,080 题和 1,494 张图像的冻结评测输入。正式模型在 hw1、hw3、hw4 各启动两个 TP=4 的独立 vLLM-Ascend 服务，使用六个 shard 并行完成 XLRS accuracy 和 Pass@k。hw2 由高优先级实验占用，因此没有启动评测服务。结果保存在 `outputs/xlrs_bench/formal_opd_sft_only_6server/`。
 
 单步若在 actor backward 阶段触发 NPU OOM，可使用 scripts/resume_opd_after_oom.sh。它会等待 hw1 空闲，从最近的完整 checkpoint 恢复，并使用较低的 rollout 显存比例、最大 prompt 长度 3072 和最大模型长度 3584。PPO mini-batch 保持为 8，以满足 8 卡归一化要求。

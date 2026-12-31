@@ -33,7 +33,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--model-path",
         default=os.environ.get("OPD_STUDENT_PATH", str(DEFAULT_MODEL_ROOT / "initiacms/Text-Before-Vision/huggingface")),
-        help="Trainable post-SFT student checkpoint in Hugging Face format.",
+        help="Trainable Text-Before-Vision checkpoint in Hugging Face format.",
     )
     parser.add_argument(
         "--student-base-path",

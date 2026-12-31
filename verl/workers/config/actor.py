@@ -42,9 +42,9 @@ class ExpertKnowledgeOpdConfig(BaseConfig):
 
     Roles:
       - student (trainable actor): p_{s,k}
-      - student_base (frozen): p_s, pre-SFT student
-      - teacher (frozen): q_t, pre-SFT teacher
-      - teacher_expert (frozen): q_{t,k}, post-SFT teacher
+      - student_base (frozen): p_s, Qwen2.5-VL base before the Text-Before-Vision recipe
+      - teacher (frozen): q_t, Qwen2.5-VL base before the Text-Before-Vision recipe
+      - teacher_expert (frozen): q_{t,k}, Text-Before-Vision SFT-only expert for the formal OPD run
 
     Loss: eta * (ell_opd + lambda_exk * ell_exk), where
       ell_opd = KL(p_{s,k} || q_{t,k})

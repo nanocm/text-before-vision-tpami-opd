@@ -1,0 +1,14 @@
+{
+  "text_en_cot": {
+    "file_name": "/root/wfx/datasets/initiacms/Text-Before-Vision/sft/text_148k_sft.json",
+    "formatting": "sharegpt",
+    "columns": {"messages": "messages", "images": "images"},
+    "tags": {"role_tag": "role", "content_tag": "content", "user_tag": "user", "assistant_tag": "assistant", "system_tag": "system"}
+  },
+  "geollava_superrs": {
+    "file_name": "/root/wfx/datasets/initiacms/Text-Before-Vision/sft/geollava_superrs.json",
+    "formatting": "sharegpt",
+    "columns": {"messages": "messages", "images": "images"},
+    "tags": {"role_tag": "role", "content_tag": "content", "user_tag": "user", "assistant_tag": "assistant", "system_tag": "system"}
+  }
+}
